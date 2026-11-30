@@ -5,6 +5,10 @@ JSON files the launcher keeps in the user's home directory, read and written who
 import json
 import os
 import tempfile
+import time
+
+REPLACE_ATTEMPTS = 20
+REPLACE_RETRY_DELAY_SECONDS = 0.05
 
 
 def load_json(path):
@@ -24,4 +28,22 @@ def save_json(path, data):
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, suffix=".tmp", delete=False) as temp_file:
         json.dump(data, temp_file, indent=2)
 
-    os.replace(temp_file.name, path)
+    try:
+        replace_when_unlocked(temp_file.name, path)
+    except OSError:
+        os.remove(temp_file.name)
+        raise
+
+
+def replace_when_unlocked(source, destination):
+    # INFO: Windows refuses the swap while another process holds the file, like the tabs of a restore all writing their
+    # launch settings at once, or Claude Code reading them: the lock lasts a few milliseconds
+    for attempt in range(1, REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS:
+                raise
+
+            time.sleep(REPLACE_RETRY_DELAY_SECONDS)

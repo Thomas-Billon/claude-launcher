@@ -31,13 +31,14 @@ Launcher interactif pour **Claude Code** : choix du **compte**, puis du **projet
 1. Signale en jaune les prérequis absents du `PATH` (`python`, `git`, `claude`), sans bloquer
 2. Avec Windows Terminal : ajoute le profil **« Claude Code »** (fragment `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\claude-launcher`), à recharger en redémarrant Windows Terminal s'il est ouvert
 3. Crée le raccourci **« Claude Code »** dans le menu Démarrer (remplace l'existant). Avec Windows Terminal, choix de son ouverture : **nouvel onglet** du profil dans la fenêtre [dédiée au launcher](#windows-terminal) ou **nouvelle fenêtre**. Sinon, fenêtre PowerShell
-4. Avec Windows Terminal : enregistre le choix onglet / fenêtre dans `config.json` (clé `terminal_window`), à chaque lancement, que le fichier existe ou non : les autres clés sont conservées
-5. Si `config.json` existe : affiche le repo de skills actuel et propose de le garder (fin du script)
-6. Sinon, choix du **repo de skills partagés** (enregistré dans `config.json`) :
+4. Choix du [mode de restauration](#restauration-des-sessions) des sessions restées ouvertes : **reprendre leur conversation**, **nouvelle conversation** dans le même compte, dossier et worktree, ou **pas de restauration**
+5. Enregistre dans `config.json`, à chaque lancement, que le fichier existe ou non, les autres clés étant conservées : le mode de restauration (clé `restore_mode`) et, avec Windows Terminal, le choix onglet / fenêtre (clé `terminal_window`)
+6. Si `config.json` existe : affiche le repo de skills actuel et propose de le garder (fin du script)
+7. Sinon, choix du **repo de skills partagés** (enregistré dans `config.json`) :
    - **Repo local existant** : saisie du chemin (vide : retour au choix)
    - **Nouveau repo** depuis le template [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base) : « Use this template » dans le navigateur, collage de l'URL, puis `git clone` en local
    - **Aucun**
-7. Avec un repo : mise en place du [`CLAUDE.md` global](#claudemd-global)
+8. Avec un repo : mise en place du [`CLAUDE.md` global](#claudemd-global)
 8. Propose de lancer l'`install.ps1` du repo de skills (jonctions, relais `~/.claude/CLAUDE.md`, remote `upstream`)
 
 > [!NOTE]
@@ -101,6 +102,14 @@ Le raccourci lance `wt -w claude-launcher new-tab -p "Claude Code"` (nouvel ongl
 
 Une session Claude Code lancée par le launcher est **enregistrée** dans `~/.claude-accounts/sessions_state.json`, puis retirée quand Claude Code se termine normalement (`/exit`, double `Ctrl+C`). Fermer l'onglet ou la fenêtre, ou éteindre le PC, la **conserve** : au lancement suivant, le launcher propose de la restaurer.
 
+Le mode de restauration est choisi à l'[installation](#installation) (clé `restore_mode` de `config.json`) :
+
+| Mode | Session restaurée |
+|------|-------------------|
+| `resume` | Reprend sa conversation (`--resume <id>`). Mode par défaut, sans `restore_mode` (installation antérieure) |
+| `new` | Ouvre une **nouvelle conversation**, dans le même compte, le même dossier et le même worktree. Le contexte de l'ancienne n'est pas rechargé |
+| `disabled` | Rien n'est proposé : les sessions fermées sont oubliées sans rien afficher |
+
 Premier écran, avant le choix du compte, **sauté s'il n'y a rien à restaurer** :
 
 | Choix | Effet |
@@ -110,7 +119,7 @@ Premier écran, avant le choix du compte, **sauté s'il n'y a rien à restaurer*
 
 `Échap` et `Ctrl+C` y quittent le launcher.
 
-Liste : une ligne `[x] compte · projet · worktree` par session, puis la date du dernier message en gris (`AAAA-MM-JJ HH:MM`). Toutes les sessions sont cochées.
+Liste : une ligne `[x] compte · projet · worktree` par session, puis en gris la date du dernier message (`AAAA-MM-JJ HH:MM`), ou celle du lancement pour une session sans message (mode `new`). Toutes les sessions sont cochées.
 
 | Touche | Action |
 |--------|--------|
@@ -120,11 +129,11 @@ Liste : une ligne `[x] compte · projet · worktree` par session, puis la date d
 | `Échap` | Revenir au choix `Restore` / `Start new session` |
 | `Ctrl+C` | Quitter |
 
-- ▶️ L'onglet courant reprend la **première** session cochée (`--resume <id>`, dans son compte, son dossier ou son worktree). Chaque autre session s'ouvre dans un nouvel onglet ou une nouvelle fenêtre, selon le [mode choisi à l'installation](#windows-terminal)
+- ▶️ L'onglet courant restaure la **première** session cochée, dans son compte, son dossier ou son worktree, selon le mode : reprise de sa conversation (`Session : resume the conversation of <date>`) ou nouvelle conversation (`Session : new conversation`). Chaque autre session s'ouvre dans un nouvel onglet ou une nouvelle fenêtre, selon le [mode choisi à l'installation](#windows-terminal)
 - 🔁 Ces onglets lancent `claude_launcher.py --restore-session <id>` (argument interne, caché de l'aide), sans menu ni synchro des repos, déjà faite par le premier onglet
 - 🪟 Sans Windows Terminal (fenêtre PowerShell) : seule la première session cochée est restaurée
 - 🗑️ Les sessions **décochées**, ou celles d'un `Start new session`, sont oubliées
-- ❓ Une session dont le compte, le dossier, le worktree ou la conversation a disparu n'est pas comptée : affichée **une fois en jaune** dans l'en-tête (`Restore : <libellé>  (<raison>)`), puis oubliée. Une session fermée avant tout message est oubliée sans rien afficher
+- ❓ Une session dont le compte, le dossier, le worktree ou la conversation a disparu n'est pas comptée : affichée **une fois en jaune** dans l'en-tête (`Restore : <libellé>  (<raison>)`), puis oubliée. Une session fermée avant tout message est oubliée sans rien afficher, sauf en mode `new` où elle est proposée
 - 🛡️ Une session dont le launcher tourne encore (autre onglet) n'est **jamais proposée ni oubliée**. L'entrée garde l'id et l'heure de démarrage du processus du launcher : un id réutilisé après un redémarrage n'est pas pris pour une session en cours
 - 🔒 L'écriture du fichier est protégée par un verrou `sessions_state.lock`, à côté de `sessions_state.json`
 - 🪝 L'id de conversation est suivi par un **hook `SessionStart`** (`session_hook.py`, à la racine du repo), qui le met à jour au démarrage, à `/clear` et à `/resume`. Le launcher le déclare à chaque lancement via `--settings` : contenu de `~/.claude/settings.json` plus le hook, passé en JSON, jamais écrit dans un fichier. Les hooks `SessionStart` déjà présents dans `~/.claude/settings.json` continuent de tourner
@@ -308,7 +317,7 @@ Non versionnés (`.gitignore`), propres à chaque machine :
 | Fichier | Rôle |
 |---------|------|
 | `*.lnk` | Raccourcis générés par `install.ps1` |
-| `config.json` | Chemin du repo de skills (`skills_repo`, `null` si désactivé) et mode d'ouverture des sessions restaurées (`terminal_window` : `claude-launcher` pour des onglets, `new` pour des fenêtres, absent sans Windows Terminal) |
+| `config.json` | Chemin du repo de skills (`skills_repo`, `null` si désactivé) et mode d'ouverture des sessions restaurées (`terminal_window` : `claude-launcher` pour des onglets, `new` pour des fenêtres, absent sans Windows Terminal) et mode de restauration (`restore_mode` : `resume`, `new` ou `disabled`) |
 
 Hors du repo, dans le dossier utilisateur :
 

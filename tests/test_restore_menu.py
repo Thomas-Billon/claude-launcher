@@ -72,7 +72,7 @@ class SessionListTest(RestoreMenuTestCase):
             ["[x] Perso · shope · export-pdf", "[x] Perso · claude-launcher", "[x] Perso · blog"],
         )
 
-    def test_last_message_date_is_shown_in_gray(self):
+    def test_last_used_date_is_shown_in_gray(self):
         self.open_session_list()
 
         self.assertEqual(self.menu.session_selection.secondary_label(self.sessions[0]), "2026-11-05 17:35")

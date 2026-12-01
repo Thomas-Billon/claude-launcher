@@ -88,6 +88,10 @@ def make_restorable_session(entry_id, folder):
 class RestoreTestCase(SessionsStateTestCase):
     def setUp(self):
         super().setUp()
+        # INFO: Without config, the restore mode is resume, whatever the mode chosen on this machine
+        config_patch = patch("launcher.session_restore.CONFIG_FILE", self.root / "config.json")
+        config_patch.start()
+        self.addCleanup(config_patch.stop)
         self.sessions = [make_restorable_session(entry_id, self.root) for entry_id in ("e1", "e2", "e3")]
 
         for session in self.sessions:
@@ -95,14 +99,17 @@ class RestoreTestCase(SessionsStateTestCase):
 
 
 class RestoreSessionsTest(RestoreTestCase):
-    def restore(self, is_windows_terminal):
+    def restore(self, is_windows_terminal, restore_mode="resume"):
         with (
             patch("claude_launcher.session_restore.is_windows_terminal", return_value=is_windows_terminal),
+            patch("claude_launcher.session_restore.load_restore_mode", return_value=restore_mode),
             patch("claude_launcher.session_restore.open_in_new_tabs") as open_in_new_tabs,
             patch("claude_launcher.launch_claude_code", return_value=0) as launch_claude_code,
-            patch("claude_launcher.render_screen"),
+            patch("claude_launcher.render_screen") as render_screen,
         ):
             exit_code = claude_launcher.restore_sessions(self.sessions, ["--model", "opus"])
+
+        self.screen_lines = render_screen.call_args.args[0]
 
         return exit_code, launch_claude_code, open_in_new_tabs
 
@@ -113,6 +120,17 @@ class RestoreSessionsTest(RestoreTestCase):
         launch_claude_code.assert_called_once_with(
             self.sessions[0].account, self.root, None, ["--resume", "session-e1", "--model", "opus"], "e1"
         )
+
+    def test_resumed_session_shows_the_date_of_its_conversation(self):
+        self.restore(is_windows_terminal=True)
+
+        self.assertEqual(self.screen_lines[-1], HeaderLine("Session", "resume the conversation of 2026-11-05 17:35", GREEN))
+
+    def test_new_conversation_mode_starts_a_new_conversation_in_the_same_account_and_folder(self):
+        _, launch_claude_code, _ = self.restore(is_windows_terminal=True, restore_mode="new")
+
+        launch_claude_code.assert_called_once_with(self.sessions[0].account, self.root, None, ["--model", "opus"], "e1")
+        self.assertEqual(self.screen_lines[-1], HeaderLine("Session", "new conversation", GREEN))
 
     def test_other_sessions_open_in_new_tabs(self):
         _, _, open_in_new_tabs = self.restore(is_windows_terminal=True)

@@ -3,10 +3,12 @@
 #    With Windows Terminal, the launcher runs in a "Claude Code" profile, added through a fragment, and the shortcut
 #    opens it either as a new tab of the window dedicated to the launcher or in a new window, as chosen by the user.
 #    This choice is saved in config.json too, the launcher opens the restored sessions the same way;
-# 2. the shared skills repo: an existing local one, a new one created from the base repo template, or none.
+# 2. the restore mode of the sessions left open: resume their conversation, start a new one, or no restore.
+#    It is saved in config.json, which the launcher reads at restore;
+# 3. the shared skills repo: an existing local one, a new one created from the base repo template, or none.
 #    Its path is saved in config.json (not versioned), which the launcher reads to sync it;
-# 3. the global CLAUDE.md, turned into a relay to the CLAUDE.md of the skills repo;
-# 4. the install.ps1 of the skills repo.
+# 4. the global CLAUDE.md, turned into a relay to the CLAUDE.md of the skills repo;
+# 5. the install.ps1 of the skills repo.
 # Every git action is shown, then asked first.
 
 $baseRepo = 'Thomas-Billon/claude-skills-base'
@@ -37,6 +39,21 @@ function Read-ShortcutWindow {
         if ($choice -eq '1') { return $terminalWindowName }
         # INFO: "new" is the wt window id that always creates a new window
         if ($choice -eq '2') { return 'new' }
+    }
+}
+
+function Read-RestoreMode {
+    Write-Host 'Sessions left open, at the next launch:'
+    Write-Host '  1. Resume their conversation'
+    Write-Host '  2. Start a new conversation, in the same account, folder and worktree'
+    Write-Host '  3. Do not restore them'
+
+    while ($true) {
+        $choice = (Read-Host 'Choice (1/2/3)').Trim()
+
+        if ($choice -eq '1') { return 'resume' }
+        if ($choice -eq '2') { return 'new' }
+        if ($choice -eq '3') { return 'disabled' }
     }
 }
 
@@ -319,9 +336,11 @@ Test-Prerequisites
 Install-TerminalProfile
 $terminalWindow = if (Get-Command wt -ErrorAction SilentlyContinue) { Read-ShortcutWindow }
 Install-Shortcut $terminalWindow
+$restoreMode = Read-RestoreMode
 
 if (Test-KeepCurrentConfig) {
     if ($terminalWindow) { Set-ConfigValue 'terminal_window' $terminalWindow }
+    Set-ConfigValue 'restore_mode' $restoreMode
     return
 }
 
@@ -329,6 +348,7 @@ $skillsRepo = Select-SkillsRepo
 Save-Config $skillsRepo
 
 if ($terminalWindow) { Set-ConfigValue 'terminal_window' $terminalWindow }
+Set-ConfigValue 'restore_mode' $restoreMode
 
 if ($skillsRepo) {
     Sync-GlobalClaudeMd $skillsRepo

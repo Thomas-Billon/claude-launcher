@@ -15,7 +15,7 @@ CHOICE_HELP_TEXT = "  Up/Down: Highlight   Enter: Select   Esc/Ctrl+C: Quit"
 SESSION_LIST_HELP_TEXT = "  Up/Down: Highlight   Space: Check   Enter: Restore   Esc: Back   Ctrl+C: Quit"
 
 START_NEW_SESSION = "Start new session"
-LAST_MESSAGE_FORMAT = "%Y-%m-%d %H:%M"
+LAST_USED_FORMAT = "%Y-%m-%d %H:%M"
 
 
 def restore_label(session_count):
@@ -23,8 +23,8 @@ def restore_label(session_count):
     return f"Restore {pluralize(session_count, 'session')}"
 
 
-def last_message_label(session):
-    return session.last_message_at.strftime(LAST_MESSAGE_FORMAT)
+def last_used_label(session):
+    return session.last_used_at.strftime(LAST_USED_FORMAT)
 
 
 class RestoreMenu:
@@ -43,7 +43,7 @@ class RestoreMenu:
 
     def open_session_list(self):
         self.checked_entry_ids = {session.entry_id for session in self.sessions}
-        self.session_selection = ListSelection(self.sessions, self.session_label, secondary_label=last_message_label)
+        self.session_selection = ListSelection(self.sessions, self.session_label, secondary_label=last_used_label)
 
     def run(self):
         """Returns the checked sessions in list order, an empty list to start a new session, or QUIT."""

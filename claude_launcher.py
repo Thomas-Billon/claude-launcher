@@ -6,8 +6,9 @@ Steps, each one adding its line to the header (modules in the launcher folder):
    synced with their remote. When new launcher commits are pulled, the launcher
    restarts itself to run them.
 2. Restore (restore_menu.py), only when sessions left open at the previous close can
-   be restored: the first one resumes in the current tab, the others open in new tabs
-   or windows, and the launcher ends there. Choosing to start a new session goes on
+   be restored: the first one opens in the current tab, the others in new tabs or
+   windows, resuming their conversation or starting a new one as chosen at install,
+   and the launcher ends there. Choosing to start a new session goes on
    to the account menu.
 3. Account (account_menu.py). Claude Code asks for the login of a logged out
    account itself, after which an account already in the list is reported.
@@ -20,7 +21,7 @@ Otherwise the folder list starts from the -d argument, else from the default
 folder of the account (launcher_state.py), else from the user's home directory.
 Arguments after -- are passed to Claude Code.
 
-The hidden --restore-session argument, used by the tabs a restore opens, resumes one
+The hidden --restore-session argument, used by the tabs a restore opens, restores one
 session by its entry id: it skips the repo syncs and the menus.
 """
 
@@ -34,7 +35,7 @@ from pathlib import Path
 
 from launcher import accounts, history, launcher_state, repo_sync, session_restore, sessions_state, worktrees
 from launcher.account_menu import prompt_for_account
-from launcher.restore_menu import last_message_label, prompt_for_restore
+from launcher.restore_menu import last_used_label, prompt_for_restore
 from launcher.folder_menu import CONTINUE_SESSION, NEW_SESSION, get_start_dir, prompt_for_launch_folder, session_header_line
 from launcher.worktree_menu import NO_WORKTREE, prompt_for_worktree, worktree_header_line
 from launcher.terminal_ui import (
@@ -294,21 +295,42 @@ def forget_unchosen_sessions(restorable_sessions, chosen_sessions):
 
 
 def launch_restored_session(session, claude_arguments):
+    """Resumes the conversation of the session, or starts a new one in its account, folder and worktree, as chosen at
+    install. Returns the exit code of Claude Code."""
+    restore_mode = session_restore.load_restore_mode()
     lines = build_launch_header([], session.account, session.folder, session.worktree)
-    lines.append(HeaderLine("Session", f"resume the conversation of {last_message_label(session)}", GREEN))
+    lines.append(restored_session_header_line(session, restore_mode))
     render_screen(lines)
 
     return launch_claude_code(
         session.account,
         session.folder,
         session.worktree,
-        ["--resume", session.session_id, *claude_arguments],
+        [*build_restored_conversation_arguments(session, restore_mode), *claude_arguments],
         session.entry_id,
     )
 
 
+def restored_session_header_line(session, restore_mode):
+    is_new_conversation = restore_mode == session_restore.NEW_CONVERSATION
+
+    if is_new_conversation:
+        return HeaderLine("Session", "new conversation", GREEN)
+
+    return HeaderLine("Session", f"resume the conversation of {last_used_label(session)}", GREEN)
+
+
+def build_restored_conversation_arguments(session, restore_mode):
+    is_new_conversation = restore_mode == session_restore.NEW_CONVERSATION
+
+    if is_new_conversation:
+        return []
+
+    return ["--resume", session.session_id]
+
+
 def restore_sessions(sessions, claude_arguments):
-    """Resumes the first session in the current tab and opens the others in new tabs. Returns the exit code of Claude
+    """Restores the first session in the current tab and opens the others in new tabs. Returns the exit code of Claude
     Code."""
     if not session_restore.is_windows_terminal():
         sessions_state.forget_sessions([session.entry_id for session in sessions[1:]])
@@ -323,7 +345,7 @@ def restore_sessions(sessions, claude_arguments):
 
 
 def restore_session_in_tab(entry_id, claude_arguments):
-    """Resumes the session of the entry without any menu, in a tab opened by a restore. Returns the exit code."""
+    """Restores the session of the entry without any menu, in a tab opened by a restore. Returns the exit code."""
     session = session_restore.load_restorable_session(entry_id)
 
     if session is None:

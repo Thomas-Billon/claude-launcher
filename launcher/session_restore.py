@@ -1,11 +1,16 @@
 """
 Restore of the Claude Code sessions left open at the previous close (see sessions_state.py).
 
-A closed session is restorable when its account, folder, worktree and conversation still exist. A session whose
-launcher still runs is left alone. The others are forgotten: silently without a conversation (closed before any
-message), else shown once with the reason.
+The restore mode is chosen at install (restore_mode key of config.json):
+- resume: the restored session resumes its conversation;
+- new: the restored session starts a new conversation, in the same account, folder and worktree;
+- disabled: nothing is restored, the closed sessions are forgotten silently.
 
-The first restored session is resumed in the current tab, the others open in Windows Terminal, as tabs of the window
+A closed session is restorable when its account, folder and worktree still exist, and its conversation too to resume
+it. A session whose launcher still runs is left alone. The others are forgotten: silently without a conversation
+(closed before any message), else shown once with the reason.
+
+The first restored session opens in the current tab, the others open in Windows Terminal, as tabs of the window
 or as new windows, as chosen at install (terminal_window key of config.json).
 """
 
@@ -28,6 +33,11 @@ CURRENT_WINDOW = "0"
 TERMINAL_PROFILE_NAME = "Claude Code"
 RESTORE_SESSION_ARGUMENT = "--restore-session"
 
+RESUME_CONVERSATION = "resume"
+NEW_CONVERSATION = "new"
+RESTORE_DISABLED = "disabled"
+RESTORE_MODES = (RESUME_CONVERSATION, NEW_CONVERSATION, RESTORE_DISABLED)
+
 ACCOUNT_NOT_FOUND = "account not found"
 FOLDER_NOT_FOUND = "folder not found"
 WORKTREE_NOT_FOUND = "worktree not found"
@@ -48,8 +58,14 @@ class RestorableSession:
     account: Account
     folder: Path
     worktree: Worktree | None
-    session_id: str
-    last_message_at: datetime
+    # INFO: None when the session was closed before any message
+    session_id: str | None
+    # INFO: Date of the last message, or of the launch when the session was closed before any message
+    last_used_at: datetime
+
+    @property
+    def has_conversation(self):
+        return self.session_id is not None
 
     @property
     def label(self):
@@ -90,8 +106,8 @@ def find_conversation(account, entry, worktree):
 
 
 def examine_entry(entry):
-    """Returns the restorable session of the entry, a RejectedSession with the reason it cannot be restored, or None
-    when it was closed before any message."""
+    """Returns the restorable session of the entry, without conversation when it was closed before any message, or a
+    RejectedSession with the reason it cannot be restored."""
     account = accounts.find_account(entry.account_id)
     account_name = account.display_name if account else None
     worktree_name = entry.worktree.name if entry.worktree else None
@@ -111,7 +127,9 @@ def examine_entry(entry):
     conversation = find_conversation(account, entry, worktree)
 
     if conversation is None:
-        return None
+        launched_at = datetime.fromtimestamp(entry.launcher_started_at)
+
+        return RestorableSession(entry.entry_id, account, entry.folder, worktree, None, launched_at)
 
     last_message_at = datetime.fromtimestamp(conversation.stat().st_mtime)
 
@@ -119,19 +137,30 @@ def examine_entry(entry):
 
 
 def find_restorable_sessions():
-    """Returns the restorable sessions, most recent message first, and the rejected ones. Rejected sessions and
-    sessions without conversation are forgotten, restorable ones are kept until the user picks them."""
+    """Returns the restorable sessions, most recently used first, and the rejected ones. Rejected sessions and
+    sessions that cannot be restored in the restore mode are forgotten, restorable ones are kept until the user picks
+    them. With the restore disabled, every closed session is forgotten silently."""
+    restore_mode = load_restore_mode()
+    closed_entries = [
+        entry
+        for entry in sessions_state.load_entries()
+        if not processes.is_running(entry.launcher_pid, entry.launcher_started_at)
+    ]
+
+    if restore_mode == RESTORE_DISABLED:
+        if closed_entries:
+            sessions_state.forget_sessions([entry.entry_id for entry in closed_entries])
+
+        return [], []
+
     restorable_sessions = []
     rejected_sessions = []
     forgotten_entry_ids = []
 
-    for entry in sessions_state.load_entries():
-        if processes.is_running(entry.launcher_pid, entry.launcher_started_at):
-            continue
-
+    for entry in closed_entries:
         session = examine_entry(entry)
 
-        if isinstance(session, RestorableSession):
+        if is_offered(session, restore_mode):
             restorable_sessions.append(session)
 
             continue
@@ -144,9 +173,20 @@ def find_restorable_sessions():
     if forgotten_entry_ids:
         sessions_state.forget_sessions(forgotten_entry_ids)
 
-    restorable_sessions.sort(key=lambda session: session.last_message_at, reverse=True)
+    restorable_sessions.sort(key=lambda session: session.last_used_at, reverse=True)
 
     return restorable_sessions, rejected_sessions
+
+
+def is_offered(session, restore_mode):
+    """Returns whether the session can be restored in the restore mode: a session without conversation only starts
+    a new one."""
+    if not isinstance(session, RestorableSession):
+        return False
+
+    is_new_conversation = restore_mode == NEW_CONVERSATION
+
+    return session.has_conversation or is_new_conversation
 
 
 def load_restorable_session(entry_id):
@@ -159,6 +199,13 @@ def load_restorable_session(entry_id):
 
 def rejection_header_line(rejected_session):
     return HeaderLine("Restore", f"{rejected_session.label}  ({rejected_session.reason})", YELLOW)
+
+
+def load_restore_mode():
+    """Returns the restore mode chosen at install, resume for installs older than the restore_mode key."""
+    restore_mode = load_json(CONFIG_FILE).get("restore_mode")
+
+    return restore_mode if restore_mode in RESTORE_MODES else RESUME_CONVERSATION
 
 
 def load_terminal_window():

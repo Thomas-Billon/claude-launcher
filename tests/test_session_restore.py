@@ -17,7 +17,7 @@ from launcher.session_restore import (
 )
 from launcher.terminal_ui import YELLOW, HeaderLine
 from tests.test_history import mark_continued_in, write_conversation, write_conversation_without_message
-from tests.test_sessions_state import SessionsStateTestCase
+from tests.test_sessions_state import CLOSED_LAUNCHER_STARTED_AT, SessionsStateTestCase
 from tests.test_worktrees import WorktreesTestCase
 
 
@@ -52,6 +52,9 @@ class SessionRestoreTestCase(WorktreesTestCase, SessionsStateTestCase):
     def entry_ids(self):
         return set(self.read_sessions())
 
+    def write_config(self, config):
+        self.config_file.write_text(json.dumps(config), encoding="utf-8")
+
 
 class RestorableTest(SessionRestoreTestCase):
     def test_closed_folder_session_is_restorable(self):
@@ -66,7 +69,7 @@ class RestorableTest(SessionRestoreTestCase):
             (session.entry_id, session.account.account_id, session.folder, session.worktree, session.session_id),
             ("e1", "a1b2c3d4", self.folder, None, "session-1"),
         )
-        self.assertAlmostEqual(session.last_message_at.timestamp(), time.time() - 60, delta=5)
+        self.assertAlmostEqual(session.last_used_at.timestamp(), time.time() - 60, delta=5)
         self.assertEqual(session.label, "Perso · blog")
         self.assertEqual(rejected, [])
 
@@ -184,6 +187,73 @@ class SilentlyForgottenTest(SessionRestoreTestCase):
         self.assertEqual(self.entry_ids(), set())
 
 
+class NewConversationModeTest(SessionRestoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.write_config({"restore_mode": "new"})
+
+    def test_session_closed_before_any_message_is_restorable_from_its_launch_date(self):
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id="never-saved")
+
+        restorable, _ = session_restore.find_restorable_sessions()
+
+        self.assertEqual([(session.entry_id, session.has_conversation) for session in restorable], [("e1", False)])
+        self.assertEqual(restorable[0].last_used_at, datetime.fromtimestamp(CLOSED_LAUNCHER_STARTED_AT))
+        self.assertEqual(self.entry_ids(), {"e1"})
+
+    def test_session_closed_before_the_hook_ran_is_restorable(self):
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id=None)
+
+        restorable, _ = session_restore.find_restorable_sessions()
+
+        self.assertEqual([session.entry_id for session in restorable], ["e1"])
+
+    def test_session_with_conversation_is_restorable(self):
+        self.write_folder_conversation("session-1")
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id="session-1")
+
+        restorable, _ = session_restore.find_restorable_sessions()
+
+        self.assertEqual([(session.entry_id, session.has_conversation) for session in restorable], [("e1", True)])
+
+
+class RestoreDisabledTest(SessionRestoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self.write_config({"restore_mode": "disabled"})
+
+    def test_closed_sessions_are_forgotten_without_being_offered_nor_shown(self):
+        self.write_folder_conversation("session-1")
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id="session-1")
+        self.write_entry("e2", "a1b2c3d4", self.root / "deleted", session_id="session-1")
+
+        self.assertEqual(session_restore.find_restorable_sessions(), ([], []))
+        self.assertEqual(self.entry_ids(), set())
+
+    def test_running_session_is_kept(self):
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id="session-1", is_running=True)
+
+        session_restore.find_restorable_sessions()
+
+        self.assertEqual(self.entry_ids(), {"e1"})
+
+
+class RestoreModeTest(SessionRestoreTestCase):
+    def test_mode_chosen_at_install(self):
+        for restore_mode in ("resume", "new", "disabled"):
+            self.write_config({"restore_mode": restore_mode})
+
+            self.assertEqual(session_restore.load_restore_mode(), restore_mode)
+
+    def test_install_older_than_the_restore_mode_resumes_the_conversation(self):
+        self.write_config({"skills_repo": None})
+
+        self.assertEqual(session_restore.load_restore_mode(), "resume")
+
+    def test_no_config_resumes_the_conversation(self):
+        self.assertEqual(session_restore.load_restore_mode(), "resume")
+
+
 class RestoredTabTest(SessionRestoreTestCase):
     def test_session_claimed_by_the_first_tab_is_loaded(self):
         self.write_folder_conversation("session-1")
@@ -203,9 +273,6 @@ class RestoredTabTest(SessionRestoreTestCase):
 
 
 class TerminalWindowTest(SessionRestoreTestCase):
-    def write_config(self, config):
-        self.config_file.write_text(json.dumps(config), encoding="utf-8")
-
     def test_window_chosen_at_install(self):
         for window in ("claude-launcher", "new"):
             self.write_config({"skills_repo": None, "terminal_window": window})

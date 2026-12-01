@@ -119,7 +119,7 @@ Premier écran, avant le choix du compte, **sauté s'il n'y a rien à restaurer*
 
 `Échap` et `Ctrl+C` y quittent le launcher.
 
-Liste : une ligne `[x] compte · projet · worktree` par session, puis en gris la date du dernier message (`AAAA-MM-JJ HH:MM`), ou celle du lancement pour une session sans message (mode `new`). Toutes les sessions sont cochées.
+Liste : une ligne `[x] compte · projet · worktree` par session, puis en gris la date du dernier message (`AAAA-MM-JJ HH:MM`), ou celle du lancement pour une session sans message (mode `new`), suivie du titre que Claude Code a donné à la conversation. Toutes les sessions sont cochées.
 
 | Touche | Action |
 |--------|--------|
@@ -129,7 +129,7 @@ Liste : une ligne `[x] compte · projet · worktree` par session, puis en gris l
 | `Échap` | Revenir au choix `Restore` / `Start new session` |
 | `Ctrl+C` | Quitter |
 
-- ▶️ L'onglet courant restaure la **première** session cochée, dans son compte, son dossier ou son worktree, selon le mode : reprise de sa conversation (`Session : resume the conversation of <date>`) ou nouvelle conversation (`Session : new conversation`). Chaque autre session s'ouvre dans un nouvel onglet ou une nouvelle fenêtre, selon le [mode choisi à l'installation](#windows-terminal)
+- ▶️ L'onglet courant restaure la **première** session cochée, dans son compte, son dossier ou son worktree, selon le mode : reprise de sa conversation (`Session : resume the conversation of <date>`) ou nouvelle conversation (`Session : new conversation`). Une nouvelle conversation affiche en dessous le sujet de la précédente : son titre (`Previous`) et son dernier récap (`Recap`), le résumé que Claude Code écrit au retour d'une absence, s'il y en a un. C'est un simple affichage : rien n'est transmis à Claude. Chaque autre session s'ouvre dans un nouvel onglet ou une nouvelle fenêtre, selon le [mode choisi à l'installation](#windows-terminal)
 - 🔁 Ces onglets lancent `claude_launcher.py --restore-session <id>` (argument interne, caché de l'aide), sans menu ni synchro des repos, déjà faite par le premier onglet
 - 🪟 Sans Windows Terminal (fenêtre PowerShell) : seule la première session cochée est restaurée
 - 🗑️ Les sessions **décochées**, ou celles d'un `Start new session`, sont oubliées

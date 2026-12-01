@@ -44,8 +44,10 @@ from launcher.terminal_ui import (
     GREEN,
     QUIT,
     RED,
+    WHITE,
     YELLOW,
     HeaderLine,
+    ParagraphHeaderLine,
     clear_screen,
     colorize,
     hide_cursor,
@@ -299,7 +301,7 @@ def launch_restored_session(session, claude_arguments):
     install. Returns the exit code of Claude Code."""
     restore_mode = session_restore.load_restore_mode()
     lines = build_launch_header([], session.account, session.folder, session.worktree)
-    lines.append(restored_session_header_line(session, restore_mode))
+    lines.extend(build_restored_session_header_lines(session, restore_mode))
     render_screen(lines)
 
     return launch_claude_code(
@@ -311,13 +313,22 @@ def launch_restored_session(session, claude_arguments):
     )
 
 
-def restored_session_header_line(session, restore_mode):
+def build_restored_session_header_lines(session, restore_mode):
+    """Returns the session line, followed for a new conversation by the title and the recap of the previous one."""
     is_new_conversation = restore_mode == session_restore.NEW_CONVERSATION
 
-    if is_new_conversation:
-        return HeaderLine("Session", "new conversation", GREEN)
+    if not is_new_conversation:
+        return [HeaderLine("Session", f"resume the conversation of {last_used_label(session)}", GREEN)]
 
-    return HeaderLine("Session", f"resume the conversation of {last_used_label(session)}", GREEN)
+    lines = [HeaderLine("Session", "new conversation", GREEN)]
+
+    if session.title is not None:
+        lines.append(HeaderLine("Previous", session.title, WHITE))
+
+    if session.recap is not None:
+        lines.append(ParagraphHeaderLine("Recap", session.recap, WHITE))
+
+    return lines
 
 
 def build_restored_conversation_arguments(session, restore_mode):

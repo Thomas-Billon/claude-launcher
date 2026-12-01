@@ -171,6 +171,48 @@ class MessagesTest(HistoryTestCase):
         self.assertFalse(history.has_messages(self.repo_history / "missing.jsonl"))
 
 
+def add_conversation_lines(conversation, lines):
+    with conversation.open("a", encoding="utf-8") as conversation_file:
+        conversation_file.write("".join(json.dumps(line) + "\n" for line in lines))
+
+
+class SummaryTest(HistoryTestCase):
+    def setUp(self):
+        super().setUp()
+        write_conversation(self.repo_history, "session-1", self.repo, 100)
+        self.conversation = self.repo_history / "session-1.jsonl"
+
+    def test_last_title_and_last_recap_are_read(self):
+        add_conversation_lines(
+            self.conversation,
+            [
+                {"type": "ai-title", "aiTitle": "Export PDF"},
+                {"type": "system", "subtype": "away_summary", "content": "Export started. Next: the footer."},
+                {"type": "ai-title", "aiTitle": "Export PDF des factures"},
+                {"type": "system", "subtype": "away_summary", "content": "Export done. Next: test it."},
+            ],
+        )
+
+        self.assertEqual(
+            history.read_conversation_summary(self.conversation),
+            ("Export PDF des factures", "Export done. Next: test it."),
+        )
+
+    def test_hint_to_turn_recaps_off_is_removed(self):
+        for hint in ("(disable recaps in /config)", "(turn off recaps in /config)"):
+            add_conversation_lines(
+                self.conversation, [{"type": "system", "subtype": "away_summary", "content": f"Export done. {hint}"}]
+            )
+
+            self.assertEqual(history.read_conversation_summary(self.conversation).recap, "Export done.")
+
+    def test_conversation_without_title_nor_recap(self):
+        self.assertEqual(history.read_conversation_summary(self.conversation), (None, None))
+
+    def test_missing_conversation_has_no_title_nor_recap(self):
+        self.assertEqual(history.read_conversation_summary(self.repo_history / "missing.jsonl"), (None, None))
+
+
 class ContinuedConversationTest(HistoryTestCase):
     def test_conversation_continued_in_the_session_is_found(self):
         write_conversation(self.repo_history, "origin", self.repo, 100)

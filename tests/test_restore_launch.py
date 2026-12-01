@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -7,7 +8,7 @@ from launcher import processes, session_restore
 from launcher.accounts import Account
 from launcher.session_restore import RejectedSession, RestorableSession
 from launcher.sessions_state import ENTRY_VARIABLE
-from launcher.terminal_ui import GREEN, QUIT, HeaderLine
+from launcher.terminal_ui import GREEN, QUIT, WHITE, HeaderLine, ParagraphHeaderLine
 from tests.test_launch import LaunchTestCase
 from tests.test_sessions_state import SessionsStateTestCase
 
@@ -131,6 +132,21 @@ class RestoreSessionsTest(RestoreTestCase):
 
         launch_claude_code.assert_called_once_with(self.sessions[0].account, self.root, None, ["--model", "opus"], "e1")
         self.assertEqual(self.screen_lines[-1], HeaderLine("Session", "new conversation", GREEN))
+
+    def test_new_conversation_shows_the_title_and_recap_of_the_previous_one(self):
+        self.sessions[0] = replace(self.sessions[0], title="Export PDF", recap="Export done. Next: test it.")
+
+        self.restore(is_windows_terminal=True, restore_mode="new")
+
+        self.assertEqual(
+            self.screen_lines[-3:],
+            [
+                HeaderLine("Session", "new conversation", GREEN),
+                HeaderLine("Previous", "Export PDF", WHITE),
+                ParagraphHeaderLine("Recap", "Export done. Next: test it.", WHITE),
+            ],
+        )
+        self.assertIsInstance(self.screen_lines[-1], ParagraphHeaderLine)
 
     def test_other_sessions_open_in_new_tabs(self):
         _, _, open_in_new_tabs = self.restore(is_windows_terminal=True)

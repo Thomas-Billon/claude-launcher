@@ -27,6 +27,14 @@ def last_used_label(session):
     return session.last_used_at.strftime(LAST_USED_FORMAT)
 
 
+def session_details_label(session):
+    """Returns the date of last use, then the title of the conversation when it has one: a long title is cut, never
+    the date."""
+    last_used = last_used_label(session)
+
+    return f"{last_used}  {session.title}" if session.title else last_used
+
+
 class RestoreMenu:
     """State of the menu between two keys. Each key handler returns the outcome of the menu, or None to go on."""
 
@@ -43,7 +51,7 @@ class RestoreMenu:
 
     def open_session_list(self):
         self.checked_entry_ids = {session.entry_id for session in self.sessions}
-        self.session_selection = ListSelection(self.sessions, self.session_label, secondary_label=last_used_label)
+        self.session_selection = ListSelection(self.sessions, self.session_label, secondary_label=session_details_label)
 
     def run(self):
         """Returns the checked sessions in list order, an empty list to start a new session, or QUIT."""

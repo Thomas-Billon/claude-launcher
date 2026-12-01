@@ -62,6 +62,9 @@ class RestorableSession:
     session_id: str | None
     # INFO: Date of the last message, or of the launch when the session was closed before any message
     last_used_at: datetime
+    # INFO: Title and last recap Claude Code wrote in the conversation, None when missing
+    title: str | None = None
+    recap: str | None = None
 
     @property
     def has_conversation(self):
@@ -132,8 +135,11 @@ def examine_entry(entry):
         return RestorableSession(entry.entry_id, account, entry.folder, worktree, None, launched_at)
 
     last_message_at = datetime.fromtimestamp(conversation.stat().st_mtime)
+    summary = history.read_conversation_summary(conversation)
 
-    return RestorableSession(entry.entry_id, account, entry.folder, worktree, conversation.stem, last_message_at)
+    return RestorableSession(
+        entry.entry_id, account, entry.folder, worktree, conversation.stem, last_message_at, summary.title, summary.recap
+    )
 
 
 def find_restorable_sessions():

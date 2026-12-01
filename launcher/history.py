@@ -5,11 +5,20 @@ Conversation history of Claude Code, kept per account in <account dir>/projects/
 import json
 import os
 import re
+from collections import namedtuple
 
 from launcher.junctions import create_junction
 
 MESSAGE_TYPES = ("user", "assistant")
 CONTINUED_IN_TYPE = "continued-in"
+TITLE_TYPE = "ai-title"
+# INFO: Written by Claude Code when the user comes back to a session left idle
+RECAP_SUBTYPE = "away_summary"
+# INFO: Claude Code ends each recap with how to turn recaps off, as "(disable recaps in /config)"
+RECAP_SETTING_HINT_PATTERN = re.compile(r"\s*\([^()]*/config\)$")
+
+# INFO: Title and recap are None when the conversation has none
+ConversationSummary = namedtuple("ConversationSummary", "title recap")
 
 
 def encode_path(path):
@@ -67,6 +76,28 @@ def read_conversation_folder(conversation):
 def has_messages(conversation):
     """Returns whether the conversation holds a message: Claude Code refuses to resume a conversation without any."""
     return any(line.get("type") in MESSAGE_TYPES for line in read_conversation_lines(conversation))
+
+
+def read_conversation_summary(conversation):
+    """Returns the last title Claude Code gave the conversation and its last recap."""
+    title = None
+    recap = None
+
+    for conversation_line in read_conversation_lines(conversation):
+        if conversation_line.get("type") == TITLE_TYPE:
+            title = conversation_line.get("aiTitle")
+        elif conversation_line.get("subtype") == RECAP_SUBTYPE:
+            recap = conversation_line.get("content")
+
+    return ConversationSummary(clean_text(title), clean_text(RECAP_SETTING_HINT_PATTERN.sub("", recap or "")))
+
+
+def clean_text(text):
+    """Returns the text stripped, or None when it is not a text or empty."""
+    if not isinstance(text, str):
+        return None
+
+    return text.strip() or None
 
 
 def find_continued_conversation(history_dir, session_id):

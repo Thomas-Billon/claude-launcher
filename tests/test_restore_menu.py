@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -76,6 +77,15 @@ class SessionListTest(RestoreMenuTestCase):
         self.open_session_list()
 
         self.assertEqual(self.menu.session_selection.secondary_label(self.sessions[0]), "2026-11-05 17:35")
+
+    def test_conversation_title_follows_the_date(self):
+        self.sessions[0] = replace(self.sessions[0], title="Export PDF des factures")
+        self.menu = RestoreMenu([], self.sessions)
+        self.open_session_list()
+
+        self.assertEqual(
+            self.menu.session_selection.secondary_label(self.sessions[0]), "2026-11-05 17:35  Export PDF des factures"
+        )
 
     def test_space_toggles_the_highlighted_session(self):
         self.open_session_list()

@@ -16,7 +16,7 @@ from launcher.session_restore import (
     RestorableSession,
 )
 from launcher.terminal_ui import YELLOW, HeaderLine
-from tests.test_history import mark_continued_in, write_conversation, write_conversation_without_message
+from tests.test_history import add_conversation_lines, mark_continued_in, write_conversation, write_conversation_without_message
 from tests.test_sessions_state import CLOSED_LAUNCHER_STARTED_AT, SessionsStateTestCase
 from tests.test_worktrees import WorktreesTestCase
 
@@ -207,6 +207,20 @@ class NewConversationModeTest(SessionRestoreTestCase):
         restorable, _ = session_restore.find_restorable_sessions()
 
         self.assertEqual([session.entry_id for session in restorable], ["e1"])
+
+    def test_restorable_session_carries_the_title_and_recap_of_its_conversation(self):
+        self.write_folder_conversation("session-1")
+        conversation = history.get_conversation_file(history.get_history_dir(self.account.config_dir, self.folder), "session-1")
+        lines = [
+            {"type": "ai-title", "aiTitle": "Export PDF"},
+            {"type": "system", "subtype": "away_summary", "content": "Export done."},
+        ]
+        add_conversation_lines(conversation, lines)
+        self.write_entry("e1", "a1b2c3d4", self.folder, session_id="session-1")
+
+        restorable, _ = session_restore.find_restorable_sessions()
+
+        self.assertEqual((restorable[0].title, restorable[0].recap), ("Export PDF", "Export done."))
 
     def test_session_with_conversation_is_restorable(self):
         self.write_folder_conversation("session-1")

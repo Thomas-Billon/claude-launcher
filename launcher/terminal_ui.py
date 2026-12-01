@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import textwrap
 from collections import namedtuple
 from dataclasses import dataclass
 
@@ -30,6 +31,8 @@ SHOW_CURSOR = "\033[?25h"
 
 ANSI_PATTERN = re.compile(r"\033\[[0-9;?]*[A-Za-z]")
 MIN_LIST_ROWS = 3
+# INFO: Below this width, a wrapped header value would only show a few letters per row
+MIN_PARAGRAPH_WIDTH = 20
 COLUMN_SEPARATOR = " │ "
 # INFO: List item rendered as an empty row and skipped by Up/Down, to split a list into groups
 SEPARATOR = object()
@@ -38,6 +41,8 @@ BACK = object()
 QUIT = object()
 
 HeaderLine = namedtuple("HeaderLine", "label value color")
+# INFO: Header line whose long value wraps onto the next rows instead of being cut
+ParagraphHeaderLine = namedtuple("ParagraphHeaderLine", "label value color")
 Message = namedtuple("Message", "text color")
 
 
@@ -116,12 +121,25 @@ def build_header(max_length, header_lines):
         colorize(truncate(f"  {'=' * 40}", max_length), DARK_CYAN),
     ]
 
-    for line in header_lines:
-        lines.append(colorize(truncate(f"  {line.label:<9} : {line.value}", max_length), line.color))
+    for header_line in header_lines:
+        lines.extend(build_header_rows(max_length, header_line))
 
     lines.append("")
 
     return lines
+
+
+def build_header_rows(max_length, header_line):
+    label = f"  {header_line.label:<9} : "
+
+    if not isinstance(header_line, ParagraphHeaderLine):
+        return [colorize(truncate(f"{label}{header_line.value}", max_length), header_line.color)]
+
+    value_rows = textwrap.wrap(header_line.value, max(max_length - len(label), MIN_PARAGRAPH_WIDTH))
+    indent = " " * len(label)
+    rows = [label + value_rows[0], *(indent + value_row for value_row in value_rows[1:])]
+
+    return [colorize(truncate(row, max_length), header_line.color) for row in rows]
 
 
 def build_footer(max_length, help_text, message=None):

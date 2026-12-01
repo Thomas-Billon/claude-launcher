@@ -57,7 +57,7 @@ Avec un repo de skills, `~/.claude/CLAUDE.md` devient un **relais** qui importe 
 | Relais vers ce repo | — | Aucune |
 | Relais vers un autre fichier | Présent, ou référencé vide | Propose de repointer le relais vers ce repo |
 | Relais vers un autre fichier | Absent | Propose d'importer le fichier référencé (comme ci-dessous) |
-| Présent | Absent | Propose d'importer son contenu dans le repo, puis de le remplacer par le relais (commit proposé au lancement suivant) |
+| Présent | Absent | Propose d'importer son contenu dans le repo, puis de le remplacer par le relais (non commité, signalé au lancement suivant) |
 | Présent | Présent | **Fusion manuelle** : reporter les règles, supprimer le fichier, relancer l'`install.ps1` des skills |
 
 ## Désinstallation
@@ -250,33 +250,35 @@ Nom et adresse mail (en gris) affichés pour chaque compte, triés par ordre alp
 
 ## Mises à jour au démarrage
 
-Avant le menu, synchro du **repo du launcher** puis du **repo de skills** (une ligne chacun dans l'en-tête : `Launcher`, `Skills`). Après un `git fetch` silencieux, chaque action est **proposée** :
+Avant le menu, synchro du **repo du launcher** puis du **repo de skills** (une ligne chacun dans l'en-tête : `Launcher`, `Skills`). Après un `git fetch` silencieux, seul le **pull** est proposé :
 
-| # | Situation | Question | Commande |
-|---|-----------|----------|----------|
-| 1 | Changements non commités | `N changed files, commit & push?` (fichiers listés au-dessus) | `git add --all` + commit (message modifiable) |
-| 2 | Nouveaux commits distants | `N new commits, pull?` | `git pull --rebase=merges --autostash` |
-| 3 | Commits locaux non poussés | `N local commits not pushed, push?` | `git push` |
+| Situation | Question | Commande |
+|-----------|----------|----------|
+| Nouveaux commits distants | `N new commits, pull?` | `git pull --rebase=merges --autostash` (changements non commités mis de côté pendant le pull) |
 
-- Étape **3** : sautée si des commits distants restent à récupérer ; question omise si un push a déjà été confirmé
+- Le launcher ne **commit**, ne **merge** et ne **push** jamais : ça se fait dans une conversation Claude qui connaît les changements
 - Conflit au pull : rebase **annulé**, synchro à faire à la main
-- Échec (hors ligne, push refusé, conflit) : affiché **en jaune**, ne bloque **jamais** le lancement
+- Échec (hors ligne, conflit) : affiché **en jaune**, ne bloque **jamais** le lancement
 
-**Saisie** : `Y/N` puis `Entrée` (question reposée sinon). Message de commit : `←` `→` `Début` `Fin` `Retour arrière` `Suppr`, `Entrée` valide, `Échap` renonce.
+**Saisie** : `Y/N` puis `Entrée` (question reposée sinon).
 
 ### Launcher
 
-- **Pull uniquement** (étape 2) : les changements locaux du launcher se gèrent à la main
+- **Pull uniquement** : les changements locaux du launcher ne sont pas signalés
 - Commits récupérés → **relance automatique** sur la nouvelle version
 - Pas un repo git → étape ignorée, pas de ligne `Launcher`
 
 ### Skills (optionnel)
 
-Configuré dans `config.json` (ex : repo issu de [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base)). Toutes les étapes, plus :
+Configuré dans `config.json` (ex : repo issu de [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base)). Pull proposé, plus des **signalements** en jaune sur la ligne `Skills`, sans question :
 
-- 🔀 **Remote `upstream`** (la base) fetché aussi : `N new commits on your repo, M on the base repo, pull?`
-- 🔀 Après le pull, **merge de la base** proposé : `M base commits to merge, merge, commit & push?` (message par défaut `Merged base repo updates`, conflit → merge annulé)
-- ⚙️ Après un pull ou un merge : lancement de son `install.ps1` s'il existe
+| Situation | Signalement |
+|-----------|-------------|
+| Changements non commités | `N changed files not committed` |
+| Commits locaux non poussés | `N local commits not pushed` |
+| Commits de la base (remote `upstream`) non mergés | `N base commits not merged` |
+
+- ⚙️ Après un pull : lancement de son `install.ps1` s'il existe
 
 Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./install.ps1`.
 
@@ -289,7 +291,7 @@ Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./
 | `uninstall.ps1` | Suppression du raccourci, du profil Windows Terminal, de la config et des comptes |
 | `launcher/paths.py` | Chemins utilisés (repo, `config.json`, `~/.claude-accounts`, `~/.claude`) |
 | `launcher/repo_sync.py` | Synchro des repos au démarrage |
-| `launcher/git_repo.py` | Commandes git (fetch, pull, merge, commit, push) |
+| `launcher/git_repo.py` | Commandes git (fetch, pull, comptages) |
 | `launcher/accounts.py` | Comptes : dossiers, jonctions, commande de lancement |
 | `launcher/sessions_state.py` | `sessions_state.json` : sessions ouvertes, tous comptes confondus, avec verrou |
 | `launcher/processes.py` | Processus du launcher : id et heure de démarrage, pour savoir si une session tourne encore |
@@ -305,7 +307,7 @@ Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./
 | `launcher/junctions.py` | Création des jonctions de dossier |
 | `launcher/worktrees_state.py` | `worktrees_state.json` : id du dossier des worktrees et branches favorites, par repo |
 | `launcher/json_store.py` | Lecture et écriture atomique des fichiers JSON d'état |
-| `launcher/prompts.py` | Questions `Y/N`, messages de commit, noms de compte et de dossier |
+| `launcher/prompts.py` | Questions `Y/N`, noms de compte et de dossier |
 | `launcher/keyboard.py` | Lecture du clavier |
 | `launcher/terminal_ui.py` | Rendu console : en-tête, listes, messages |
 | `tests/` | Tests des worktrees sur de vrais repos temporaires : `python -m unittest discover -s tests -v` |

@@ -315,7 +315,7 @@ function Sync-GlobalClaudeMd($repoPath) {
         return
     }
 
-    Write-Host "Imported: $repoClaudeMdPath (not committed yet, the launcher will offer to)"
+    Write-Host "Imported: $repoClaudeMdPath (not committed yet)"
     Write-ClaudeMdRelay $relayContent
 }
 

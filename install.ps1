@@ -6,7 +6,8 @@
 # 2. the restore mode of the sessions left open: resume their conversation, start a new one, or no restore.
 #    It is saved in config.json, which the launcher reads at restore;
 # 3. the shared skills repo: an existing local one, a new one created from the base repo template, or none.
-#    Its path is saved in config.json (not versioned), which the launcher reads to sync it;
+#    Its path is saved in config.json (not versioned), which the launcher reads to sync it, with the sync mode:
+#    offer to commit, merge and push its changes at launch, or only report them;
 # 4. the global CLAUDE.md, turned into a relay to the CLAUDE.md of the skills repo;
 # 5. the install.ps1 of the skills repo.
 # Every git action is shown, then asked first.
@@ -54,6 +55,19 @@ function Read-RestoreMode {
         if ($choice -eq '1') { return 'resume' }
         if ($choice -eq '2') { return 'new' }
         if ($choice -eq '3') { return 'disabled' }
+    }
+}
+
+function Read-SkillsSyncMode {
+    Write-Host 'Changes of the skills repo, at each launch:'
+    Write-Host '  1. Offer to commit, merge and push them'
+    Write-Host '  2. Only report them, to commit from a Claude conversation'
+
+    while ($true) {
+        $choice = (Read-Host 'Choice (1/2)').Trim()
+
+        if ($choice -eq '1') { return 'full' }
+        if ($choice -eq '2') { return 'report' }
     }
 }
 
@@ -315,7 +329,8 @@ function Sync-GlobalClaudeMd($repoPath) {
         return
     }
 
-    Write-Host "Imported: $repoClaudeMdPath (not committed yet)"
+    $commitHint = if ((Read-Config).skills_sync_mode -eq 'report') { 'the launcher will report it' } else { 'the launcher will offer to' }
+    Write-Host "Imported: $repoClaudeMdPath (not committed yet, $commitHint)"
     Write-ClaudeMdRelay $relayContent
 }
 
@@ -341,6 +356,7 @@ $restoreMode = Read-RestoreMode
 if (Test-KeepCurrentConfig) {
     if ($terminalWindow) { Set-ConfigValue 'terminal_window' $terminalWindow }
     Set-ConfigValue 'restore_mode' $restoreMode
+    if ((Read-Config).skills_repo) { Set-ConfigValue 'skills_sync_mode' (Read-SkillsSyncMode) }
     return
 }
 
@@ -351,6 +367,7 @@ if ($terminalWindow) { Set-ConfigValue 'terminal_window' $terminalWindow }
 Set-ConfigValue 'restore_mode' $restoreMode
 
 if ($skillsRepo) {
+    Set-ConfigValue 'skills_sync_mode' (Read-SkillsSyncMode)
     Sync-GlobalClaudeMd $skillsRepo
     Invoke-SkillsInstall $skillsRepo
 }

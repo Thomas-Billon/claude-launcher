@@ -33,13 +33,14 @@ Launcher interactif pour **Claude Code** : choix du **compte**, puis du **projet
 3. Crée le raccourci **« Claude Code »** dans le menu Démarrer (remplace l'existant). Avec Windows Terminal, choix de son ouverture : **nouvel onglet** du profil dans la fenêtre [dédiée au launcher](#windows-terminal) ou **nouvelle fenêtre**. Sinon, fenêtre PowerShell
 4. Choix du [mode de restauration](#restauration-des-sessions) des sessions restées ouvertes : **reprendre leur conversation**, **nouvelle conversation** dans le même compte, dossier et worktree, ou **pas de restauration**
 5. Enregistre dans `config.json`, à chaque lancement, que le fichier existe ou non, les autres clés étant conservées : le mode de restauration (clé `restore_mode`) et, avec Windows Terminal, le choix onglet / fenêtre (clé `terminal_window`)
-6. Si `config.json` existe : affiche le repo de skills actuel et propose de le garder (fin du script)
+6. Si `config.json` existe : affiche le repo de skills actuel et propose de le garder. Si oui, choix du [mode de synchro](#skills-optionnel) s'il y a un repo (fin du script)
 7. Sinon, choix du **repo de skills partagés** (enregistré dans `config.json`) :
    - **Repo local existant** : saisie du chemin (vide : retour au choix)
    - **Nouveau repo** depuis le template [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base) : « Use this template » dans le navigateur, collage de l'URL, puis `git clone` en local
    - **Aucun**
-8. Avec un repo : mise en place du [`CLAUDE.md` global](#claudemd-global)
-8. Propose de lancer l'`install.ps1` du repo de skills (jonctions, relais `~/.claude/CLAUDE.md`, remote `upstream`)
+8. Avec un repo : choix du [mode de synchro](#skills-optionnel) au lancement, **commit, merge & push proposés** ou **signalement seul** (clé `skills_sync_mode`)
+9. Avec un repo : mise en place du [`CLAUDE.md` global](#claudemd-global)
+10. Propose de lancer l'`install.ps1` du repo de skills (jonctions, relais `~/.claude/CLAUDE.md`, remote `upstream`)
 
 > [!NOTE]
 > - Toute action git est **affichée puis confirmée** (`Y/N`). Aucun accès GitHub requis, seulement git.
@@ -57,7 +58,7 @@ Avec un repo de skills, `~/.claude/CLAUDE.md` devient un **relais** qui importe 
 | Relais vers ce repo | — | Aucune |
 | Relais vers un autre fichier | Présent, ou référencé vide | Propose de repointer le relais vers ce repo |
 | Relais vers un autre fichier | Absent | Propose d'importer le fichier référencé (comme ci-dessous) |
-| Présent | Absent | Propose d'importer son contenu dans le repo, puis de le remplacer par le relais (non commité, signalé au lancement suivant) |
+| Présent | Absent | Propose d'importer son contenu dans le repo, puis de le remplacer par le relais (commit proposé ou signalé au lancement suivant, selon le mode de synchro) |
 | Présent | Présent | **Fusion manuelle** : reporter les règles, supprimer le fichier, relancer l'`install.ps1` des skills |
 
 ## Désinstallation
@@ -250,27 +251,36 @@ Nom et adresse mail (en gris) affichés pour chaque compte, triés par ordre alp
 
 ## Mises à jour au démarrage
 
-Avant le menu, synchro du **repo du launcher** puis du **repo de skills** (une ligne chacun dans l'en-tête : `Launcher`, `Skills`). Après un `git fetch` silencieux, seul le **pull** est proposé :
+Avant le menu, synchro du **repo du launcher** puis du **repo de skills** (une ligne chacun dans l'en-tête : `Launcher`, `Skills`). Après un `git fetch` silencieux, chaque action est **proposée** :
 
-| Situation | Question | Commande |
-|-----------|----------|----------|
-| Nouveaux commits distants | `N new commits, pull?` | `git pull --rebase=merges --autostash` (changements non commités mis de côté pendant le pull) |
+| # | Situation | Question | Commande |
+|---|-----------|----------|----------|
+| 1 | Changements non commités | `N changed files, commit & push?` (fichiers listés au-dessus) | `git add --all` + commit (message modifiable) |
+| 2 | Nouveaux commits distants | `N new commits, pull?` | `git pull --rebase=merges --autostash` (changements non commités mis de côté pendant le pull) |
+| 3 | Commits locaux non poussés | `N local commits not pushed, push?` | `git push` |
 
-- Le launcher ne **commit**, ne **merge** et ne **push** jamais : ça se fait dans une conversation Claude qui connaît les changements
+- Étape **3** : sautée si des commits distants restent à récupérer ; question omise si un push a déjà été confirmé
 - Conflit au pull : rebase **annulé**, synchro à faire à la main
-- Échec (hors ligne, conflit) : affiché **en jaune**, ne bloque **jamais** le lancement
+- Échec (hors ligne, push refusé, conflit) : affiché **en jaune**, ne bloque **jamais** le lancement
 
-**Saisie** : `Y/N` puis `Entrée` (question reposée sinon).
+**Saisie** : `Y/N` puis `Entrée` (question reposée sinon). Message de commit : `←` `→` `Début` `Fin` `Retour arrière` `Suppr`, `Entrée` valide, `Échap` renonce.
 
 ### Launcher
 
-- **Pull uniquement** : les changements locaux du launcher ne sont pas signalés
+- **Pull uniquement** (étape 2) : les changements locaux du launcher ne sont pas signalés
 - Commits récupérés → **relance automatique** sur la nouvelle version
 - Pas un repo git → étape ignorée, pas de ligne `Launcher`
 
 ### Skills (optionnel)
 
-Configuré dans `config.json` (ex : repo issu de [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base)). Pull proposé, plus des **signalements** en jaune sur la ligne `Skills`, sans question :
+Configuré dans `config.json` (ex : repo issu de [claude-skills-base](https://github.com/Thomas-Billon/claude-skills-base)). Mode de synchro choisi à l'[installation](#installation) (clé `skills_sync_mode`) :
+
+**`full`** (par défaut, et sans la clé) : toutes les étapes, plus :
+
+- 🔀 **Remote `upstream`** (la base) fetché aussi : `N new commits on your repo, M on the base repo, pull?`
+- 🔀 Après le pull, **merge de la base** proposé : `M base commits to merge, merge, commit & push?` (message par défaut `Merged base repo updates`, conflit → merge annulé)
+
+**`report`** : pull proposé (étape 2), le reste est seulement **signalé** en jaune sur la ligne `Skills`, sans question. Commit, merge et push se font alors dans une conversation Claude qui connaît les changements :
 
 | Situation | Signalement |
 |-----------|-------------|
@@ -278,9 +288,9 @@ Configuré dans `config.json` (ex : repo issu de [claude-skills-base](https://gi
 | Commits locaux non poussés | `N local commits not pushed` |
 | Commits de la base (remote `upstream`) non mergés | `N base commits not merged` |
 
-- ⚙️ Après un pull : lancement de son `install.ps1` s'il existe
+Dans les deux modes : ⚙️ après un pull ou un merge, lancement de son `install.ps1` s'il existe.
 
-Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./install.ps1`.
+Sans repo : étape ignorée. Pour activer, changer de repo ou de mode, ou désactiver : relancer `./install.ps1`.
 
 ## Code
 
@@ -291,7 +301,7 @@ Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./
 | `uninstall.ps1` | Suppression du raccourci, du profil Windows Terminal, de la config et des comptes |
 | `launcher/paths.py` | Chemins utilisés (repo, `config.json`, `~/.claude-accounts`, `~/.claude`) |
 | `launcher/repo_sync.py` | Synchro des repos au démarrage |
-| `launcher/git_repo.py` | Commandes git (fetch, pull, comptages) |
+| `launcher/git_repo.py` | Commandes git (fetch, pull, merge, commit, push) |
 | `launcher/accounts.py` | Comptes : dossiers, jonctions, commande de lancement |
 | `launcher/sessions_state.py` | `sessions_state.json` : sessions ouvertes, tous comptes confondus, avec verrou |
 | `launcher/processes.py` | Processus du launcher : id et heure de démarrage, pour savoir si une session tourne encore |
@@ -307,7 +317,7 @@ Sans repo : étape ignorée. Pour activer, changer ou désactiver : relancer `./
 | `launcher/junctions.py` | Création des jonctions de dossier |
 | `launcher/worktrees_state.py` | `worktrees_state.json` : id du dossier des worktrees et branches favorites, par repo |
 | `launcher/json_store.py` | Lecture et écriture atomique des fichiers JSON d'état |
-| `launcher/prompts.py` | Questions `Y/N`, noms de compte et de dossier |
+| `launcher/prompts.py` | Questions `Y/N`, messages de commit, noms de compte et de dossier |
 | `launcher/keyboard.py` | Lecture du clavier |
 | `launcher/terminal_ui.py` | Rendu console : en-tête, listes, messages |
 | `tests/` | Tests des worktrees sur de vrais repos temporaires : `python -m unittest discover -s tests -v` |
@@ -319,7 +329,7 @@ Non versionnés (`.gitignore`), propres à chaque machine :
 | Fichier | Rôle |
 |---------|------|
 | `*.lnk` | Raccourcis générés par `install.ps1` |
-| `config.json` | Chemin du repo de skills (`skills_repo`, `null` si désactivé) et mode d'ouverture des sessions restaurées (`terminal_window` : `claude-launcher` pour des onglets, `new` pour des fenêtres, absent sans Windows Terminal) et mode de restauration (`restore_mode` : `resume`, `new` ou `disabled`) |
+| `config.json` | Chemin du repo de skills (`skills_repo`, `null` si désactivé) et mode d'ouverture des sessions restaurées (`terminal_window` : `claude-launcher` pour des onglets, `new` pour des fenêtres, absent sans Windows Terminal) et mode de restauration (`restore_mode` : `resume`, `new` ou `disabled`) et mode de synchro du repo de skills (`skills_sync_mode` : `full` ou `report`, absent sans repo) |
 
 Hors du repo, dans le dossier utilisateur :
 

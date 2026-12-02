@@ -1,5 +1,5 @@
 """
-Text questions asked under the launcher header: Y/N questions, account, folder and worktree names.
+Text questions asked under the launcher header: Y/N questions, commit messages, account, folder and worktree names.
 
 The answer is typed on an input line: Left/Right, Home/End to move, Backspace/Delete
 to erase, Enter to confirm. Esc cancels when the question allows it, and Ctrl+C
@@ -125,6 +125,10 @@ def ask_yes_no(header_lines, question, details=()):
 
         if answer in ("Y", "N"):
             return answer == "Y"
+
+
+def ask_commit_message(header_lines, default_message):
+    return ask_required_text(header_lines, "Commit message", default_message)
 
 
 def ask_account_name(header_lines, current_name=""):

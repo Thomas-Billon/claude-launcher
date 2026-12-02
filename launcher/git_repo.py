@@ -9,7 +9,7 @@ import os
 import subprocess
 
 FETCH_TIMEOUT_SECONDS = 10
-# INFO: Longer than a fetch, since a pull only runs once the user has asked for it
+# INFO: Longer than a fetch, since pull, merge and push only run once the user has asked for them
 SYNC_TIMEOUT_SECONDS = 60
 UPSTREAM_BRANCH = "@{u}"
 # INFO: Default branch of the upstream remote (the base repo of the skills repo), whatever its name
@@ -101,6 +101,10 @@ def list_changed_files(repo):
     return result.stdout.splitlines() if result.returncode == 0 else []
 
 
+def commit_all(repo, message):
+    return succeeds(repo, "add", "--all") and succeeds(repo, "commit", "--quiet", "--message", message)
+
+
 def pull(repo):
     # INFO: Unpushed local commits are replayed on top of the remote ones (merges kept) instead of adding a merge commit,
     # and uncommitted changes are set aside meanwhile
@@ -111,3 +115,18 @@ def pull(repo):
 
     return False
 
+
+def merge_base(repo, message):
+    # INFO: A repo created from a GitHub template shares no history with its base until its first merge
+    arguments = ["merge", BASE_BRANCH, "--allow-unrelated-histories", "--autostash", "--quiet", "--message", message]
+
+    if succeeds(repo, *arguments, timeout=SYNC_TIMEOUT_SECONDS):
+        return True
+
+    run_git(repo, "merge", "--abort")
+
+    return False
+
+
+def push(repo):
+    return succeeds(repo, "push", "--quiet", timeout=SYNC_TIMEOUT_SECONDS)
